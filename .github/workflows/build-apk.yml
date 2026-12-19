@@ -1,10 +1,8 @@
 name: Build APK
-
 on:
   workflow_dispatch:
   push:
     branches: [main]
-
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -18,36 +16,64 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
+          java-version: 21
 
-      - name: Enstale depandans
+      - name: Install ImageMagick
+        run: sudo apt-get update && sudo apt-get install -y imagemagick
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Prepare web files
         run: |
-          npm install
-          python3 -m pip install pillow
+          mkdir -p www
+          cp index.html www/
+          [ -f logo.png ] && cp logo.png www/ || true
 
-      - name: Prepare paj web la
-        run: python3 tools.py web
+      - name: Add Android platform
+        run: '[ -d android ] || npx cap add android'
 
-      - name: Kreye pwojè Android
-        run: npx cap add android
+      - name: Make icons from logo
+        run: |
+          if [ -f logo.png ]; then
+            mkdir -p assets
+            convert logo.png -resize 700x700 -background none -gravity center -extent 1024x1024 assets/icon-foreground.png
+            convert -size 1024x1024 xc:white assets/icon-background.png
+            convert logo.png -resize 900x900 -background white -gravity center -extent 1024x1024 -alpha remove assets/icon-only.png
+            convert logo.png -resize 800x800 -background white -gravity center -extent 2732x2732 -alpha remove assets/splash.png
+            cp assets/splash.png assets/splash-dark.png
+            npx --yes @capacitor/assets@3 generate --android
+          fi
 
-      - name: Aplike MainActivity, ikòn ak splash
-        run: python3 tools.py android
-
-      - name: Senkronize
+      - name: Sync Capacitor
         run: npx cap sync android
 
-      - name: Konstwi APK
-        working-directory: android
+      - name: Set app version
         run: |
+          VER=$(grep -o "APP_VERSION='[^']*'" index.html | cut -d"'" -f2)
+          echo "Version: $VER (build ${{ github.run_number }})"
+          sed -i -E "s/versionCode [0-9]+/versionCode ${{ github.run_number }}/; s/versionName \"[^\"]*\"/versionName \"$VER\"/" android/app/build.gradle
+          grep -n "versionCode\|versionName" android/app/build.gradle
+
+      - name: Set app name to Wilgens FC
+        run: |
+          cat > android/app/src/main/res/values/strings.xml << 'EOF'
+          <?xml version='1.0' encoding='utf-8'?>
+          <resources>
+              <string name="app_name">Wilgens FC</string>
+              <string name="title_activity_main">Wilgens FC</string>
+              <string name="package_name">com.wilgens.app</string>
+              <string name="custom_url_scheme">com.wilgens.app</string>
+          </resources>
+          EOF
+
+      - name: Build debug APK
+        run: |
+          cd android
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew assembleDebug
 
-      - name: Non APK a = Meda.apk
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk Meda.apk
-
-      - name: Voye APK a
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
-          name: Meda-apk
-          path: Meda.apk
+          name: Wilgens-FC-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
