@@ -646,7 +646,7 @@ $('mform').innerHTML='<option value="">— Pa presize —</option>'+Object.keys(
 
 // ================= FIREBASE (sinkwonizasyon nyaj) =================
 // 1) Kreye yon pwojè sou https://console.firebase.google.com  2) Ajoute yon "Web app"  3) Kopye valè yo isit la:
-const APP_VERSION='1.4.0';
+const APP_VERSION='1.5.0';
 const FB_CONFIG={apiKey:"AIzaSyAg2h7SVDOfQw2auz-0EWN_ez4Qfl8RTiw",authDomain:"wilgens-fc-dad7b.firebaseapp.com",projectId:"wilgens-fc-dad7b",storageBucket:"wilgens-fc-dad7b.firebasestorage.app",messagingSenderId:"879733723034",appId:"1:879733723034:web:a429a237460c0df8be3423"};
 const FBV='10.14.1',FB_OK=()=>/^https?:$/.test(location.protocol)&&!!FB_CONFIG.apiKey&&!/VOTRE|YOUR|XXX/i.test(FB_CONFIG.apiKey);
 let FB=null,cloud={user:null,msg:'',em:'',last:0,load:false},pushT=null,unsub=null,applying=false;
@@ -693,7 +693,7 @@ if(u.emailVerified)return'<small style="color:var(--g)">✓ Imèl verifye</small
 return `<div style="margin:0 0 10px;padding:10px;border:1px solid var(--gold);border-radius:8px"><b>⚠️ Imèl ou poko verifye.</b><br><small style="color:var(--mu)">Louvri imèl ou (gade nan Spam tou) epi klike sou lyen verifikasyon an.</small>${cloud.vmsg?`<p style="margin:6px 0 0;font-size:13px;color:var(--mu)">${esc(cloud.vmsg)}</p>`:''}<div><button class="btn s" onclick="verSend()">Voye lyen an ankò</button><button class="btn" onclick="verCheck()">Mwen verifye li</button></div></div>`}
 async function verSend(){const u=cloud.user;if(!u)return;try{try{FB.auth.languageCode='fr'}catch(e){}await FB.au.sendEmailVerification(u);cloud.vmsg='Lyen voye sou '+u.email+'.'}catch(e){cloud.vmsg=fbErr(e)}render()}
 async function verCheck(){const u=cloud.user;if(!u)return;try{await u.reload();cloud.vmsg=u.emailVerified?'':'Imèl la poko verifye. Klike sou lyen an anvan.'}catch(e){cloud.vmsg=fbErr(e)}render()}
-function cloudCard(){const h=t=>`<div class="card"><h3>☁️ Sinkwonizasyon (Firebase)</h3>${t}<p style="margin:12px 0 0;font-size:12px;color:var(--mu)">Wilgens FC · Vèsyon ${APP_VERSION}</p></div>`;
+function cloudCard(){const h=t=>`<div class="card"><h3>☁️ Sinkwonizasyon (Firebase)</h3>${t}<p style="margin:12px 0 0;font-size:12px;color:var(--mu)">Wilgens FC · Vèsyon ${APP_VERSION} <button class="btn s sm" style="margin-left:6px" onclick="checkUpdate(true)">Verifye mizajou</button></p></div>`;
 if(!/^https?:$/.test(location.protocol))return `<p style="margin:0 0 12px;font-size:12px;color:var(--mu);text-align:center">Wilgens FC · Vèsyon ${APP_VERSION}</p>`;
 if(!FB_OK())return `<p style="margin:0 0 12px;font-size:12px;color:var(--mu);text-align:center">Wilgens FC · Vèsyon ${APP_VERSION}</p>`;
 const m=cloud.msg?`<p style="margin:8px 0 0;font-size:13px;color:${/^Sinkwonize|Mizajou/.test(cloud.msg)?'var(--g)':'var(--mu)'}">${esc(cloud.msg)}</p>`:'';
@@ -745,6 +745,15 @@ async function authReset(){if(!FB)return;const em=($('au_e').value||'').trim();a
 try{try{FB.auth.languageCode='fr'}catch(e){}await FB.au.sendPasswordResetEmail(FB.auth,em);authMsg('Si imèl sa a gen yon kont, yon lyen pou chwazi yon nouvo kòd sot voye. Gade nan Spam tou.',1)}catch(e){authMsg(e&&e.code==='auth/user-not-found'?'Si imèl sa a gen yon kont, yon lyen pou chwazi yon nouvo kòd sot voye. Gade nan Spam tou.':fbErr(e),e&&e.code==='auth/user-not-found')}}
 authShow();
 lockInit();fbInit();
+let lastChk=0,updAsked=false;
+async function checkUpdate(manual){if(!/^https?:$/.test(location.protocol)){if(manual)alert('Verifikasyon mizajou mande aplikasyon an louvri atravè yon lyen entènèt (https).');return}
+if(!manual&&(updAsked||Date.now()-lastChk<60000))return;lastChk=Date.now();
+try{const r=await fetch(location.pathname+'?_='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const APP_VERSION='([^']+)'/);if(!m){if(manual)alert('Pa ka li vèsyon an liy.');return}
+if(m[1]!==APP_VERSION){updAsked=true;if(await ask('Nouvo vèsyon disponib\n\nVèsyon '+m[1]+' pare (ou gen '+APP_VERSION+'). Done ou yo pa chanje.',{ok:'Mizajou kounye a',cancel:'Pita'}))applyUpdate();else updAsked=false}
+else if(manual)alert('Ou gen dènye vèsyon an ('+APP_VERSION+').')}catch(e){if(manual)alert('Pa ka verifye mizajou. Verifye entènèt ou.')}}
+async function applyUpdate(){try{if(window.caches){for(const k of await caches.keys())await caches.delete(k)}if(navigator.serviceWorker){for(const g of await navigator.serviceWorker.getRegistrations())await g.unregister()}}catch(e){}location.replace(location.pathname+'?v='+Date.now())}
+setTimeout(()=>checkUpdate(false),4000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkUpdate(false)});
 (function(){const s=$('splash');if(!s)return;if(D.team.logo){$('spl').src=D.team.logo;$('spl').hidden=false;$('spb').style.display='none'}
 $('spn').textContent='Wilgens FC';const hide=()=>{s.classList.add('out');setTimeout(()=>s.remove(),600)};s.onclick=hide;
 setTimeout(hide,matchMedia('(prefers-reduced-motion: reduce)').matches?400:1900)})();
