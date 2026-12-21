@@ -50,7 +50,8 @@ jobs:
 
       - name: Set app version
         run: |
-          VER=$(grep -o "APP_VERSION='[^']*'" index.html | cut -d"'" -f2)
+          VER=$(grep -oE "APP_VERSION *= *'[^']*'" index.html | head -1 | cut -d"'" -f2)
+          [ -z "$VER" ] && VER="1.0.0"
           echo "Version: $VER (build ${{ github.run_number }})"
           sed -i -E "s/versionCode [0-9]+/versionCode ${{ github.run_number }}/; s/versionName \"[^\"]*\"/versionName \"$VER\"/" android/app/build.gradle
           grep -n "versionCode\|versionName" android/app/build.gradle
