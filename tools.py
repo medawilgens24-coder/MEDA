@@ -10,8 +10,31 @@ import sys
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 BG = (0, 40, 150)
-VERSION_NAME = '1.0'
-VERSION_CODE = 1
+
+
+def _app_version():
+    """Vèsyon APK a soti nan APP_VERSION nan index.html (sous verite a).
+
+    VERSION_NAME = APP_VERSION jan li ye a (egz. '2.26.13.36').
+    VERSION_CODE = chak pati nimerik peze 100^pozisyon: 2.26.13.36 -> 2261336.
+    Sa rete kwasan toutotan chak pati apre premye a rete anba 100.
+    """
+    try:
+        with open(os.path.join(ROOT, 'index.html'), encoding='utf-8') as f:
+            m = re.search(r"APP_VERSION\s*=\s*'([^']+)'", f.read())
+    except OSError:
+        m = None
+    if not m:
+        print('AVÈTISMAN: APP_VERSION pa jwenn nan index.html — vèsyon 1.0 (1) itilize')
+        return '1.0', 1
+    name = m.group(1).strip()
+    parts = [int(p) for p in re.findall(r'\d+', name)][:4]
+    parts += [0] * (4 - len(parts))
+    code = parts[0] * 1000000 + parts[1] * 10000 + parts[2] * 100 + parts[3]
+    return name, max(code, 1)
+
+
+VERSION_NAME, VERSION_CODE = _app_version()
 
 BRIDGE = r"""
 <script>

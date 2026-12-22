@@ -1,0 +1,15 @@
+{
+  "dependencies": {
+    "firebase-admin": "^13.0.0",
+    "firebase-functions": "^6.0.0"
+  },
+  "engines": {
+    "node": "20"
+  },
+  "main": "index.js",
+  "name": "meda-functions",
+  "private": true,
+  "scripts": {
+    "test": "node --test logic.test.js"
+  }
+}

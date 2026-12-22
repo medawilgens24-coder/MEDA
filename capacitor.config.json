@@ -3,8 +3,6 @@
   "appName": "Meda",
   "webDir": "www",
   "server": {
-    "androidScheme": "https",
-    "url": "https://medawilgens24-coder.github.io/MEDA/",
-    "cleartext": true
+    "androidScheme": "https"
   }
 }
