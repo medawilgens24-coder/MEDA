@@ -3,6 +3,8 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -48,13 +50,54 @@ jobs:
       - name: Sync Capacitor
         run: npx cap sync android
 
+
+      - name: Configure push notifications (google-services)
+        run: |
+          if [ -f google-services.json ]; then
+            cp google-services.json android/app/google-services.json
+            python3 - <<'PYEOF'
+          import pathlib
+          root = pathlib.Path('android/build.gradle'); t = root.read_text()
+          if 'com.google.gms:google-services' not in t:
+              t = t.replace("classpath 'com.android.tools.build:gradle:",
+                            "classpath 'com.google.gms:google-services:4.4.2'\n        classpath 'com.android.tools.build:gradle:", 1)
+              root.write_text(t)
+          app = pathlib.Path('android/app/build.gradle'); t = app.read_text()
+          if 'com.google.gms.google-services' not in t:
+              t = t.replace("apply plugin: 'com.android.application'",
+                            "apply plugin: 'com.android.application'\napply plugin: 'com.google.gms.google-services'", 1)
+              app.write_text(t)
+          man = pathlib.Path('android/app/src/main/AndroidManifest.xml'); t = man.read_text()
+          if 'POST_NOTIFICATIONS' not in t:
+              t = t.replace('<application',
+                            '<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <application', 1)
+              man.write_text(t)
+          print('google-services branche.')
+          PYEOF
+          else
+            echo "google-services.json pa la: build la kontinye san push."
+          fi
+
       - name: Set app version
         run: |
           VER=$(grep -oE "APP_VERSION *= *'[^']*'" index.html | head -1 | cut -d"'" -f2)
           [ -z "$VER" ] && VER="1.0.0"
           echo "Version: $VER (build ${{ github.run_number }})"
+          echo "APP_VER=$VER" >> "$GITHUB_ENV"
           sed -i -E "s/versionCode [0-9]+/versionCode ${{ github.run_number }}/; s/versionName \"[^\"]*\"/versionName \"$VER\"/" android/app/build.gradle
           grep -n "versionCode\|versionName" android/app/build.gradle
+
+      - name: Set app name to Meda
+        run: |
+          cat > android/app/src/main/res/values/strings.xml << 'EOF'
+          <?xml version='1.0' encoding='utf-8'?>
+          <resources>
+              <string name="app_name">Meda</string>
+              <string name="title_activity_main">Meda</string>
+              <string name="package_name">com.meda.app</string>
+              <string name="custom_url_scheme">com.meda.app</string>
+          </resources>
+          EOF
 
       - name: Build debug APK
         run: |
@@ -66,3 +109,127 @@ jobs:
         with:
           name: Meda-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Publish APK release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk MEDA.apk
+          gh release create "v${APP_VER}-${{ github.run_number }}" MEDA.apk --title "MEDA ${APP_VER}" --notes "APK MEDA ${APP_VER}. Enstale l sou ansyen vèsyon an san w pa dezenstale aplikasyon an; done w yo rete."
+
+      - name: Send update notification (push)
+        env:
+          FCM_SERVICE_ACCOUNT: ${{ secrets.FCM_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$FCM_SERVICE_ACCOUNT" ]; then
+            echo "FCM_SERVICE_ACCOUNT pa defini: etap notifikasyon an sote."
+            exit 0
+          fi
+          pip install --quiet google-auth requests
+          python3 - <<'PYEOF'
+          #!/usr/bin/env python3
+          """Voye notifikasyon push FCM bay tout aparèy MEDA ki anrejistre.
+
+          Li kouri nan GitHub Actions apre piblikasyon APK a. Si sekrè
+          FCM_SERVICE_ACCOUNT la pa egziste, li sote etap la san erè.
+          Kle sèvis la rete nan GitHub Secrets sèlman, janm nan kòd la.
+          """
+          import json
+          import os
+          import sys
+
+
+          PROJECT_ID = "meda-wilgens-groupe-87459"
+          RTDB_URL = "https://meda-wilgens-groupe-87459-default-rtdb.firebaseio.com"
+          APK_URL = (
+              "https://github.com/medawilgens24-coder/MEDA"
+              "/releases/latest/download/MEDA.apk"
+          )
+          SCOPES = [
+              "https://www.googleapis.com/auth/firebase.messaging",
+              "https://www.googleapis.com/auth/firebase.database",
+              "https://www.googleapis.com/auth/userinfo.email",
+          ]
+
+
+          def main() -> int:
+              raw = os.environ.get("FCM_SERVICE_ACCOUNT", "").strip()
+              if not raw:
+                  print("FCM_SERVICE_ACCOUNT pa defini: etap notifikasyon an sote.")
+                  return 0
+              version = os.environ.get("APP_VER", "").strip()
+              import requests
+              from google.auth.transport.requests import Request
+              from google.oauth2 import service_account
+              try:
+                  info = json.loads(raw)
+                  creds = service_account.Credentials.from_service_account_info(
+                      info, scopes=SCOPES
+                  )
+                  creds.refresh(Request())
+              except Exception as exc:  # pa janm bloke build la pou notifikasyon
+                  print(f"Notifikasyon: kle sèvis la pa valid ({exc}); etap la sote.")
+                  return 0
+              headers = {"Authorization": f"Bearer {creds.token}"}
+
+              try:
+                  resp = requests.get(
+                      f"{RTDB_URL}/pushTokens.json", headers=headers, timeout=30
+                  )
+                  resp.raise_for_status()
+                  data = resp.json() or {}
+              except Exception as exc:
+                  print(f"Notifikasyon: pa ka li pushTokens ({exc}); etap la sote.")
+                  return 0
+
+              tokens = []
+              if isinstance(data, dict):
+                  for value in data.values():
+                      if isinstance(value, dict) and value.get("token"):
+                          tokens.append(str(value["token"]))
+                      elif isinstance(value, str) and value:
+                          tokens.append(value)
+              tokens = sorted(set(tokens))
+              if not tokens:
+                  print("Notifikasyon: okenn aparèy anrejistre pou kounya.")
+                  return 0
+
+              title = "Nouvo vèsyon MEDA disponib"
+              body = (
+                  f"Vèsyon {version} pare. Peze pou telechaje epi enstale l "
+                  "sou ansyen an, san w pa dezenstale aplikasyon an."
+                  if version
+                  else "Peze pou telechaje nouvo APK a epi enstale l sou ansyen an."
+              )
+              sent = failed = 0
+              for token in tokens:
+                  message = {
+                      "message": {
+                          "token": token,
+                          "notification": {"title": title, "body": body},
+                          "data": {"url": APK_URL, "version": version},
+                          "android": {"priority": "high"},
+                      }
+                  }
+                  try:
+                      resp = requests.post(
+                          f"https://fcm.googleapis.com/v1/projects/{PROJECT_ID}/messages:send",
+                          headers={**headers, "Content-Type": "application/json"},
+                          json=message,
+                          timeout=30,
+                      )
+                      if resp.ok:
+                          sent += 1
+                      else:
+                          failed += 1
+                          print(f"Notifikasyon echwe ({resp.status_code}): {resp.text[:200]}")
+                  except Exception as exc:
+                      failed += 1
+                      print(f"Notifikasyon echwe: {exc}")
+              print(f"Notifikasyon: {sent} voye, {failed} echwe, sou {len(tokens)} aparèy.")
+              return 0
+
+
+          if __name__ == "__main__":
+              sys.exit(main())
+          PYEOF
