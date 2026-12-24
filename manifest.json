@@ -1,0 +1,20 @@
+{
+  "name": "MEDA",
+  "short_name": "MEDA",
+  "lang": "fr",
+  "start_url": "./index.html",
+  "scope": "./",
+  "id": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "theme_color": "#1877F2",
+  "background_color": "#F0F2F5",
+  "icons": [
+    {
+      "src": "logo.png",
+      "sizes": "192x192 512x512 1024x1024",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
