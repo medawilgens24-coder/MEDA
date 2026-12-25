@@ -99,22 +99,63 @@ jobs:
           </resources>
           EOF
 
-      - name: Build debug APK
+      - name: Configure fixed signing key
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ]; then
+            echo "Kle siyati fiks la poko defini: build debug tanporè."
+            echo "SIGNING_READY=false" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > android/app/wilgens-release.keystore
+          python3 - <<'PYEOF'
+          import os, pathlib
+          p = pathlib.Path('android/app/build.gradle'); t = p.read_text()
+          if 'wilgens-release.keystore' not in t:
+              cfg = """
+              signingConfigs {
+                  release {
+                      storeFile file('wilgens-release.keystore')
+                      storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+                      keyAlias 'wilgens'
+                      keyPassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+                  }
+              }
+          """
+              t = t.replace('buildTypes {', cfg + '    buildTypes {', 1)
+              t = t.replace('release {', "release {\n            signingConfig signingConfigs.release", 1)
+              p.write_text(t)
+          print('Kle siyati fiks branche.')
+          PYEOF
+          echo "SIGNING_READY=true" >> "$GITHUB_ENV"
+
+
+      - name: Build APK
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
+          if [ "$SIGNING_READY" = "true" ]; then
+            ./gradlew assembleRelease
+            cp app/build/outputs/apk/release/app-release.apk ../app.apk
+          else
+            ./gradlew assembleDebug
+            cp app/build/outputs/apk/debug/app-debug.apk ../app.apk
+          fi
 
       - uses: actions/upload-artifact@v4
         with:
           name: Meda-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: app.apk
 
       - name: Publish APK release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp android/app/build/outputs/apk/debug/app-debug.apk MEDA.apk
+          cp app.apk MEDA.apk
           gh release create "v${APP_VER}-${{ github.run_number }}" MEDA.apk --title "MEDA ${APP_VER}" --notes "APK MEDA ${APP_VER}. Enstale l sou ansyen vèsyon an san w pa dezenstale aplikasyon an; done w yo rete."
 
       - name: Send update notification (push)
