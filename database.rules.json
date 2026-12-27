@@ -38,6 +38,12 @@
         ".validate": "newData.isString() && newData.val().matches(/^[0-9]+(\\.[0-9]+){1,3}$/)"
       }
     },
+    "pushTokens": {
+      "$uid": {
+        ".read": false,
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
     "roulette": {
       ".read": "auth != null && auth.token.email === 'medawilgens24@gmail.com' && auth.token.firebase.sign_in_provider === 'password'",
       "$uid": {
@@ -61,7 +67,7 @@
         ".read": "auth != null && (auth.uid === $uid || (auth != null && auth.token.email === 'medawilgens24@gmail.com' && auth.token.firebase.sign_in_provider === 'password'))",
         "credits": {
           "$id": {
-            ".write": "auth != null && auth.token.email === 'medawilgens24@gmail.com' && auth.token.firebase.sign_in_provider === 'password'",
+            ".write": "auth != null && ((auth != null && auth.token.email === 'medawilgens24@gmail.com' && auth.token.firebase.sign_in_provider === 'password') || (auth.uid === $uid && $id === 'welcome' && !data.exists() && newData.exists() && newData.child('amount').val() === 50 && newData.child('kind').val() === 'welcome'))",
             ".validate": "newData.hasChildren(['amount','ts']) && newData.child('amount').isNumber() && newData.child('amount').val() > 0 && newData.child('amount').val() <= 100000 && newData.child('ts').val() <= now"
           }
         },
@@ -81,7 +87,7 @@
       "$uid": {
         ".read": "auth != null && auth.uid === $uid",
         "$id": {
-          ".write": "auth != null && ((auth != null && auth.token.email === 'medawilgens24@gmail.com' && auth.token.firebase.sign_in_provider === 'password') || (auth.uid === $uid && !data.exists() && newData.exists() && newData.child('status').val() === 'pending' && ($id === 'welcome' ? (newData.child('amount').val() === 50 && newData.child('txid').val() === 'BYENVENI-AUTO') : newData.child('txid').val() !== 'BYENVENI-AUTO')))",
+          ".write": "auth != null && ((auth != null && auth.token.email === 'medawilgens24@gmail.com' && auth.token.firebase.sign_in_provider === 'password') || (auth.uid === $uid && newData.exists() && ((!data.exists() && newData.child('status').val() === 'pending' && ($id === 'welcome' ? (newData.child('amount').val() === 50 && newData.child('txid').val() === 'BYENVENI-AUTO') : newData.child('txid').val() !== 'BYENVENI-AUTO')) || ($id === 'welcome' && newData.child('status').val() === 'verified' && newData.child('amount').val() === 50 && newData.child('txid').val() === 'BYENVENI-AUTO' && (!data.exists() || (data.child('status').val() === 'pending' && data.child('amount').val() === 50 && data.child('txid').val() === 'BYENVENI-AUTO'))))))",
           ".validate": "newData.hasChildren(['amount','txid','phone','status','createdAt']) && newData.child('amount').isNumber() && newData.child('amount').val() > 0 && newData.child('amount').val() <= 100000 && newData.child('txid').isString() && newData.child('txid').val().length >= 6 && newData.child('txid').val().length <= 30 && newData.child('phone').isString() && newData.child('phone').val().length <= 30 && (newData.child('status').val() === 'pending' || newData.child('status').val() === 'verified' || newData.child('status').val() === 'rejected') && newData.child('createdAt').val() <= now",
           "name": {
             ".validate": "newData.isString() && newData.val().length <= 120"
