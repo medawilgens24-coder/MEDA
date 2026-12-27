@@ -44,6 +44,13 @@
         ".write": "auth != null && auth.uid === $uid"
       }
     },
+    "medaChannel": {
+      ".read": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous'",
+      ".write": "auth != null && auth.token.email === 'medawilgens24@gmail.com' && auth.token.firebase.sign_in_provider === 'password'",
+      "$postId": {
+        ".validate": "newData.hasChildren(['id','text','ts','byUid']) && newData.child('text').isString() && newData.child('text').val().length > 0 && newData.child('text').val().length <= 2000 && newData.child('ts').isNumber() && newData.child('ts').val() <= now + 86400000"
+      }
+    },
     "roulette": {
       ".read": "auth != null && auth.token.email === 'medawilgens24@gmail.com' && auth.token.firebase.sign_in_provider === 'password'",
       "$uid": {
