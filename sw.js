@@ -1,7 +1,7 @@
 /* MEDA - service worker: aplikasyon enstalab (PWA).
    Paj la toujou chèche sou rezo a anvan (pou nouvo vèsyon yo pase),
    epi kach la sèvi sèlman si rezo a pa reponn. Done/Firebase pa janm nan kach. */
-const CACHE='meda-v2.26.13.45';
+const CACHE='meda-v2.26.13.46';
 const SHELL=['./','./index.html','./manifest.json','./logo.png'];
 self.addEventListener('install',e=>{
   e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()));
