@@ -78,6 +78,37 @@ jobs:
             echo "google-services.json pa la: build la kontinye san push."
           fi
 
+      - name: Make notification icon (MEDA logo)
+        run: |
+          if [ -f logo.png ]; then
+            for spec in "mdpi 24" "hdpi 36" "xhdpi 48" "xxhdpi 72" "xxxhdpi 96"; do
+              set -- $spec
+              mkdir -p "android/app/src/main/res/drawable-$1"
+              convert logo.png -resize "${2}x${2}" -background black -flatten -colorspace Gray -threshold 43% /tmp/meda-notif-mask.png
+              convert -size "${2}x${2}" xc:white /tmp/meda-notif-mask.png -alpha off -compose CopyOpacity -composite "android/app/src/main/res/drawable-$1/ic_stat_meda.png"
+            done
+            python3 - <<'PYEOF'
+          import pathlib
+          man = pathlib.Path('android/app/src/main/AndroidManifest.xml'); t = man.read_text()
+          meta = ('<meta-data android:name="com.google.firebase.messaging.default_notification_icon" '
+                  'android:resource="@drawable/ic_stat_meda" />\n        '
+                  '<meta-data android:name="com.google.firebase.messaging.default_notification_color" '
+                  'android:resource="@color/meda_notification_color" />\n    ')
+          if 'default_notification_icon' not in t:
+              t = t.replace('</application>', meta + '</application>', 1)
+              man.write_text(t)
+          colors = pathlib.Path('android/app/src/main/res/values/colors.xml')
+          if colors.exists():
+              c = colors.read_text()
+              if 'meda_notification_color' not in c:
+                  c = c.replace('</resources>', '    <color name="meda_notification_color">#1877F2</color>\n</resources>', 1)
+                  colors.write_text(c)
+          else:
+              colors.write_text('<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="meda_notification_color">#1877F2</color>\n</resources>\n')
+          print('Ikòn notifikasyon MEDA branche.')
+          PYEOF
+          fi
+
       - name: Set app version
         run: |
           VER=$(grep -oE "APP_VERSION *= *'[^']*'" index.html | head -1 | cut -d"'" -f2)
@@ -247,9 +278,20 @@ jobs:
                   message = {
                       "message": {
                           "token": token,
-                          "notification": {"title": title, "body": body},
+                          "notification": {
+                              "title": title,
+                              "body": body,
+                              "image": "https://medawilgens24-coder.github.io/MEDA/logo.png",
+                          },
                           "data": {"url": APK_URL, "version": version},
-                          "android": {"priority": "high"},
+                          "android": {
+                              "priority": "high",
+                              "notification": {
+                                  "icon": "ic_stat_meda",
+                                  "color": "#1877F2",
+                                  "image": "https://medawilgens24-coder.github.io/MEDA/logo.png",
+                              },
+                          },
                       }
                   }
                   try:
