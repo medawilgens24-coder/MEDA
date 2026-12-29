@@ -1,0 +1,38 @@
+name: Notifikasyon mesaj Meda
+
+# Voye notifikasyon push lè yon moun ekri sou Meda (mesaj prive + kanal Meda),
+# menm lè aplikasyon an fèmen. Li li pushQueue chak 5 minit epi li voye FCM
+# ak sekrè FCM_SERVICE_ACCOUNT ki deja nan repo a. Gratis, san kat.
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: meda-message-push
+  cancel-in-progress: false
+
+jobs:
+  send-message-push:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install --quiet requests google-auth
+
+      - name: Send message notifications (push)
+        env:
+          FCM_SERVICE_ACCOUNT: ${{ secrets.FCM_SERVICE_ACCOUNT }}
+        run: python3 scripts/send_message_push.py
