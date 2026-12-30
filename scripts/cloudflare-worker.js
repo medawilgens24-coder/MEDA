@@ -98,8 +98,10 @@ async function verifyIdToken(idToken) {
 async function getAccessToken(env) {
   if (oauthCache.token && oauthCache.exp > Date.now() + 60000) return oauthCache.token;
   const raw = (env.FCM_SERVICE_ACCOUNT || "").trim();
-  if (!raw) throw new Error("FCM_SERVICE_ACCOUNT pa mete nan Cloudflare");
-  const sa = JSON.parse(raw);
+  if (!raw) throw new Error("FCM_SERVICE_ACCOUNT pa mete nan Cloudflare (verifye non sekrè a: li dwe ekri egzakteman FCM_SERVICE_ACCOUNT, san tradiksyon)");
+  let sa;
+  try { sa = JSON.parse(raw); }
+  catch (e) { throw new Error("FCM_SERVICE_ACCOUNT pa yon JSON valid (pwobableman tradiksyon otomatik te gate l lè w te kole l)"); }
   if (sa.project_id && sa.project_id !== PROJECT_ID) throw new Error("kle a se pou lòt pwojè");
   const now = Math.floor(Date.now() / 1000);
   const enc = o => bytesToB64url(new TextEncoder().encode(JSON.stringify(o)));
@@ -142,7 +144,7 @@ export default {
   async fetch(request, env) {
     const origin = request.headers.get("Origin") || "";
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(origin) });
-    if (request.method === "GET") return json({ ok: true, service: "Meda push worker" }, 200, origin);
+    if (request.method === "GET") return json({ ok: true, service: "Meda push worker", secretConfigured: !!(env.FCM_SERVICE_ACCOUNT || "").trim() }, 200, origin);
     if (request.method !== "POST") return json({ ok: false, error: "method" }, 405, origin);
 
     // 1) Verifye moun ki rele a
@@ -174,7 +176,10 @@ export default {
     catch (e) { return json({ ok: false, error: e.message }, 500, origin); }
 
     // 4) Li lis atant lekòl la; trete SÈLMAN antre moun sa a voye
-    const queue = (await rtdb(env, "GET", school + "/pushQueue", token).catch(() => null)) || {};
+    // Si lekti a echwe, nou di l klèman olye nou fè tankou pa gen anyen.
+    let queue;
+    try { queue = (await rtdb(env, "GET", school + "/pushQueue", token)) || {}; }
+    catch (e) { return json({ ok: false, error: "pa ka li pushQueue nan Firebase: " + e.message }, 500, origin); }
     const entries = Object.entries(queue)
       .filter(([, e]) => e && typeof e === "object" && String(e.from || "") === uid)
       .slice(0, MAX_ENTRIES);
@@ -200,13 +205,14 @@ export default {
       return out;
     }
 
-    let sent = 0, failed = 0;
+    let sent = 0, failed = 0, firstError = "";
     for (const [qid, entry] of entries) {
       const path = school + "/pushQueue/" + qid;
       if (typeof entry.ts === "number" && nowMs - entry.ts > MAX_AGE_MS) {
         await rtdb(env, "DELETE", path, token).catch(() => {});
         continue;
       }
+      let sentHere = 0, failedHere = 0;
       let to = entry.to || [];
       if (to && typeof to === "object" && !Array.isArray(to)) to = Object.values(to);
       const recipients = [...new Set((to || []).map(String))].filter(u => u && u !== uid);
@@ -224,7 +230,7 @@ export default {
               teacherId: String(entry.teacherId || ""),
               mid: String(entry.mid || ""),
             },
-            android: { priority: "high", notification: {
+            android: { priority: "high", ttl: "86400s", notification: {
               channel_id: "messages", icon: "ic_stat_meda", color: "#1877F2",
               default_sound: true, default_vibrate_timings: true,
             } },
@@ -236,21 +242,25 @@ export default {
                 headers: { "Authorization": "Bearer " + token, "Content-Type": "application/json" },
                 body: JSON.stringify(message),
               });
-            if (r.ok) sent++;
+            if (r.ok) { sent++; sentHere++; }
             else {
-              failed++;
+              failed++; failedHere++;
               const err = await r.text();
+              if (!firstError) firstError = "FCM " + r.status + ": " + err.slice(0, 160);
               if ((r.status === 400 || r.status === 404) &&
                   /UNREGISTERED|INVALID_ARGUMENT|not a valid FCM|Requested entity was not found/.test(err)) {
                 await rtdb(env, "DELETE", prune, token).catch(() => {});
               }
             }
-          } catch (e) { failed++; }
+          } catch (e) { failed++; failedHere++; if (!firstError) firstError = "FCM pa reponn"; }
         }
       }
-      // Efase antre a: voye GitHub 5 minit la pap voye l de fwa.
-      await rtdb(env, "DELETE", path, token).catch(() => {});
+      // Efase antre a sèlman si omwen yon notifikasyon pase (oswa pa t gen
+      // destinatè): si tout echwe, kite l pou voye GitHub 5 minit la re-eseye.
+      if (sentHere > 0 || failedHere === 0) {
+        await rtdb(env, "DELETE", path, token).catch(() => {});
+      }
     }
-    return json({ ok: true, sent, failed, entries: entries.length }, 200, origin);
+    return json({ ok: true, sent, failed, entries: entries.length, ...(firstError ? { error: firstError } : {}) }, 200, origin);
   },
 };
